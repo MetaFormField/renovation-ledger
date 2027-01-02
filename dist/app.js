@@ -79,7 +79,7 @@ function stageStats(j,showAmount=true){
  return '<div class="stageStats">'+(showAmount?'<span>已选 <b>'+yuan(spent)+'</b></span>':'')+'<span>预算 '+(limit==null?'未设':yuan(limit))+'</span>'+(left==null?'':'<span class="'+(left<0?'over':'')+'">'+(left<0?'超出':'剩余')+yuan(Math.abs(left))+'</span>')+(missing?'<span class="over">'+missing+' 项待补价</span>':'')+'</div>'
 }
 function stagePlan(){
- openBox('装修阶段预算','<form><div class="content"><p class="muted">每个项目只计入一个阶段。阶段预算独立设置，不会改变装修总预算。</p><div id="allocation" role="status" aria-live="polite" aria-atomic="true"></div>'+stages.slice(1).map((s,i)=>'<label class="stageInput"><span>'+s+'<small>已选 '+yuan(sum(state.rows.filter(r=>r.on&&stageOf(r)===i+1)))+'</small></span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="预算（元）" value="'+(cap(state,i+1)??'')+'"></label>').join('')+'</div><div class="actions"><button class="primary">保存阶段预算</button></div></form>')
+ openBox('装修阶段预算','<form><div class="content"><p class="muted">每个项目只计入一个阶段。阶段预算独立设置，不会改变装修总预算。</p><div id="allocation" role="status" aria-live="polite" aria-atomic="true"></div>'+stages.slice(1).map((s,i)=>'<label class="stageInput"><span><strong>'+s+'</strong><small>已选 '+yuan(sum(state.rows.filter(r=>r.on&&stageOf(r)===i+1)))+'</small></span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="预算（元）" value="'+(cap(state,i+1)??'')+'"></label>').join('')+'</div><div class="actions"><button class="primary">保存阶段预算</button></div></form>')
  const form=$('#editor form')
  function entries(){return ['',...Array.from(form.querySelectorAll('input'),x=>x.value)]}
  function refresh(){
@@ -226,19 +226,19 @@ function hideScreen(){
  window.scrollTo(0,item.y)
 }
 function ask(message,yes){
- const screen=stack.at(-1).screen
- screen.querySelector('.notice')?.remove()
- const panel=document.createElement('div')
- panel.className='notice'
- panel.innerHTML='<div></div><button type="button">取消</button><button type="button">确认</button>'
+ const panel=document.createElement('dialog')
+ panel.className='confirm-dialog'
+ panel.setAttribute('aria-label','操作确认')
+ panel.innerHTML='<p></p><form method="dialog"><button value="no" autofocus>否</button><button value="yes">是</button></form>'
  panel.firstChild.textContent=message
- panel.children[1].onclick=()=>panel.remove()
- panel.children[2].onclick=()=>{panel.remove();yes()}
- screen.querySelector('header').after(panel);window.scrollTo(0,0)
+ panel.addEventListener('close',()=>{panel.remove();if(panel.returnValue==='yes')yes()},{once:true})
+ document.body.append(panel)
+ panel.showModal()
 }
 el('donePhoto').onclick=()=>{el('photoStrip').replaceChildren();hideScreen()}
 function openBox(title,html){
  dlg.querySelector('.notice')?.remove()
+ el('manage').hidden=true;el('manage').onclick=null
  el('title').textContent=title;el('body').innerHTML=html;dirty=false;showScreen(dlg)
 }
 function dismiss(){
@@ -246,7 +246,7 @@ function dismiss(){
  window.requestAnimationFrame?.(updateTitle)
  dirty=false;hideScreen()
 }
-function closeBox(){if(dirty)ask('放弃未保存的修改？',dismiss);else dismiss()}
+function closeBox(){if(dirty)ask('是否放弃未保存的修改？',dismiss);else dismiss()}
 el('close').onclick=closeBox
 document.addEventListener('keydown',e=>{
  if(e.key!=='Escape'||!stack.length)return
@@ -257,9 +257,11 @@ document.addEventListener('keydown',e=>{
 })
 function budget(){openBox('设置装修总预算','<form class=content><label>总预算（元）<input type=number inputmode=decimal min=0 step=.01 value="'+esc(state.budget)+'" placeholder="填写金额，留空可取消预算"></label><button class="wide primary">保存预算</button></form>');$('form').onsubmit=e=>{e.preventDefault();state.budget=$('form input').value;save();dismiss()}}
 const sizes=['width','height','depth']
+const reservedSizes={reservedWidth:'预留宽度',reservedHeight:'预留高度',reservedDepth:'预留进深（厚度）'}
 function definitions(r){
  const fields={name:'项目名称',c:'分类',stage:'装修阶段',place:'位置 / 分组',brand:'品牌 / 商家',model:r.c===2?'板材型号':'型号',width:'宽度',height:'高度',depth:'进深（厚度）'}
- Object.assign(fields,r.c===2?{color:'颜色',mode:'计价方式',proj:'投影单价（元/㎡）',pa:'投影面积（㎡）',flat:'展开单价（元/㎡）',fa:'展开面积（㎡）',full:'整单报价（元）'}:{price:'单价（元）',qty:'数量'},{extra:'增减项（优惠填负数）',store:'门店 / 联系人',date:'报价日期',note:'备注'})
+ Object.assign(fields,r.c===2?{color:'颜色',mode:'计价方式',proj:'投影单价（元/㎡）',pa:'投影面积（㎡）',flat:'展开单价（元/㎡）',fa:'展开面积（㎡）',full:'整单报价（元）'}:{price:'单价（元）',qty:'数量（平米）'},{extra:'增减项（优惠填负数）',store:'门店 / 联系人',date:'报价日期',note:'备注'})
+ if(r.c===1)Object.assign(fields,reservedSizes)
  for(const key of Object.keys(r))if(/^label_x\d+$/.test(key))fields[key.slice(6)]='自定义字段'
  return fields
 }
@@ -315,32 +317,46 @@ function manageFields(row,apply){
 function edit(i=-1,copy){
 let r=copy||state.rows[i]||{c:byStage?1:cat||1,stage:byStage&&cat?stages[cat]:'',qty:'1',on:false,name:''},fresh=i<0
 openBox(fresh?'新增项目':'编辑报价','<form><div class=content>'+photoMarkup+'<div class=grid id=fields></div>'+(fresh?'':'<button type=button class=wide id=another>为此项目新增一份报价</button><button type=button class=danger id=del>删除此条记录</button>')+'</div><div class=actions><div><small>本项总价</small><b id=price></b></div><button class=primary>保存</button></div></form>')
+el('manage').hidden=false
 let autoStage=fresh&&!r.stage
 const photos=attachPhotos(r)
 function draw(){
  const defs=definitions(r),keys=Object.keys(defs)
- const nums=['qty','price','extra','flat','proj','pa','fa','full',...sizes]
+ const nums=['qty','price','extra','flat','proj','pa','fa','full',...sizes,...Object.keys(reservedSizes)]
  function field(k){
  const title=esc(labelFor(r,k,defs))+(sizes.includes(k)&&r['focus_'+k]?'（mm）':'')
  const opts=k==='stage'?stages.slice(1):k==='c'?cats.slice(1):k==='mode'?['整单','投影','展开']:null
  const attrs=nums.includes(k)?'type=number step=any '+(k==='extra'?'inputmode=text':'min=0 inputmode=decimal'):k==='date'?'type=date':k==='name'?'required maxlength=80':''
  const input=opts?'<select name="'+k+'">'+opts.map(v=>'<option '+((k==='c'?cats[r.c]:k==='stage'?stages[stageOf(r)]:r.mode)===v?'selected':'')+'>'+v+'</option>').join('')+'</select>':'<input name="'+k+'" '+attrs+' value="'+esc(r[k])+'">'
- return '<label class="'+(['name','note'].includes(k)?'full':'')+'">'+title+input+'</label>'
+ const control=k==='date'?'<span class="date-control">'+input+
+ '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v5m10-5v5M3 10h18"/></svg></span>':input
+ return '<label class="'+(k==='note'?'full':'')+'">'+title+control+'</label>'
  }
- const focus=keys.filter(k=>r['focus_'+k]),regular=keys.filter(k=>!r['focus_'+k]),dimensions=regular.filter(k=>sizes.includes(k))
- const spec=dimensions.length?'<fieldset class="full spec"><legend>规格（mm）</legend><div class="cols'+dimensions.length+'">'+dimensions.map(field).join('')+'</div></fieldset>':''
- const main=regular.map(k=>sizes.includes(k)?(k===dimensions[0]?spec:''):field(k)).join('')
- el('fields').innerHTML='<div class="full flex tools"><label class="choose"><input name=on type=checkbox '+(r.on?'checked':'')+'>选用此项</label><button id="manage" type="button">'+icon('pen')+' 编辑字段</button></div>'+
- (focus.length?'<fieldset class="full spec focus"><legend>★ 重点</legend><div class="grid">'+focus.map(field).join('')+'</div></fieldset>':'')+main
+ const priceRows=r.c===2?[['mode','full'],['proj','pa'],['flat','fa']]:[['price','qty']]
+ const topRows=[['name','brand'],...priceRows]
+ const fixedKeys=new Set([...topRows.flat(),'c','stage','date','note','extra','store',...sizes,...Object.keys(reservedSizes)])
+ const focus=keys.filter(k=>!fixedKeys.has(k)&&r['focus_'+k])
+ const regular=keys.filter(k=>!fixedKeys.has(k)&&!r['focus_'+k])
+ const pair=row=>'<div class="full grid">'+row.map(field).join('')+'</div>'
+ const reserveKeys=Object.keys(reservedSizes)
+ const reserveOn=r.reserveOn??reserveKeys.some(k=>r[k]!==''&&r[k]!=null)
+ const toggle=r.c===1?'<label class="reserve-toggle"><input type="checkbox" role="switch" name="reserveOn" '+(reserveOn?'checked':'')+'>做预留</label>':''
+ const reserved=r.c===1?'<section class="reserved-spec" '+(reserveOn?'':'hidden')+'><h3>预留规格（mm）</h3><div class="grid cols3">'+reserveKeys.map(field).join('')+'</div></section>':''
+ const spec='<fieldset class="full spec dimensions"><legend>规格（mm）'+toggle+'</legend><div class="cols3">'+sizes.map(field).join('')+'</div>'+reserved+'</fieldset>'
+ const dateAndSelection='<div class="full grid quote-date">'+field('date')+
+ '<label class="choose"><input name=on type=checkbox '+(r.on?'checked':'')+'>选用此项</label></div>'
+ el('fields').innerHTML=topRows.map(pair).join('')+spec+
+ (focus.length?'<fieldset class="full spec focus"><legend>★ 重点</legend><div class="grid">'+focus.map(field).join('')+'</div></fieldset>':'')+
+ regular.map(field).join('')+pair(['extra','store'])+pair(['c','stage'])+field('note')+dateAndSelection
  el('manage').onclick=()=>manageFields(values(),draft=>{r=draft;dirty=true;draw();window.scrollTo(0,0)})
  calc()
 }
 function values(){
  const values=Object.fromEntries(new FormData($('form')))
- return {...r,...values,c:cats.indexOf(values.c),on:!!values.on}
+ return {...r,...values,c:cats.indexOf(values.c),on:!!values.on,reserveOn:values.c===cats[1]?!!values.reserveOn:r.reserveOn}
 }
 function calc(){let x=values(),p=money(x);el('price').textContent=p==null?(x.c===2?'待填'+x.mode+'报价':'待补价'):yuan(p)}
-draw();$('form').oninput=()=>{dirty=true;calc()};$('form').onchange=e=>{if(e.target.name==='stage')autoStage=false;if(e.target.name==='c'){r=values();if(autoStage)r.stage='';r.qty??='1';draw()}}
+draw();$('form').oninput=()=>{dirty=true;calc()};$('form').onchange=e=>{if(e.target.name==='reserveOn')$('.reserved-spec').hidden=!e.target.checked;if(e.target.name==='stage')autoStage=false;if(e.target.name==='c'){r=values();if(autoStage)r.stage='';r.qty??='1';draw()}}
 $('form').onsubmit=async e=>{e.preventDefault();let obj=values();obj.name=obj.name.trim();if(!obj.name)return alert('请填写项目名称');if(!await photos.commit(obj))return;obj.editedAt=Date.now(); if(fresh){let j=state.rows.findIndex(a=>a.name===obj.name&&a.c===obj.c&&a.place===obj.place);state.rows.splice(j<0?0:j+1,0,obj)}else state.rows[i]=obj;save();if(!locked)releasePhotos(photos.original);dismiss();if(fresh)reset();if(cat&&cat!==(byStage?stageOf(obj):obj.c))switchView(byStage,byStage?stageOf(obj):obj.c);const row=document.querySelector('[data-edit="'+state.rows.indexOf(obj)+'"]');if(row?.parentElement.parentElement.hidden)toggleGroup(row.closest('.group').querySelector('.groupToggle'));row?.closest('.group').scrollIntoView({block:'start'})}
 if(!fresh){el('del').onclick=()=>{ask('确定删除这条记录和商品图片吗？',()=>{state.rows.splice(i,1);save();if(!locked)releasePhotos(photos.original);dismiss()})};el('another').onclick=()=>{if(dirty)return alert('请先保存当前报价，再新增另一份。');edit(-1,{...Object.fromEntries(Object.entries(r).filter(([key])=>/^(label_|focus_)/.test(key))),c:r.c,stage:stages[stageOf(r)],name:r.name,place:r.place,width:r.width||'',height:r.height||'',depth:r.depth||'',on:false,qty:r.qty||'1'})}}
 }
@@ -383,7 +399,9 @@ function createBook(name,books=directory.books){
  catch(error){if(directory.active!==id)localStorage.removeItem(id);throw error}
 }
 function deleteBook(book){
- if(!window.confirm('确定删除「'+book.name+'」及其中的报价和图片吗？删除后无法恢复。'))return
+ ask('是否删除「'+book.name+'」及其中的报价和图片？删除后无法恢复。',()=>bookAction(()=>removeBook(book)))
+}
+function removeBook(book){
  const old=readBook(book.id).ledger
  const rest=directory.books.filter(item=>item.id!==book.id)
  if(!rest.length)createBook('装修小账本',rest)
@@ -430,13 +448,16 @@ function bookForm(book){
  input.focus()
 }
 function showBooks(){
- openBox('账本列表','<div class="content"><button class="primary wide" id="createBook">＋ 新建账本</button><div id="bookList"></div></div>')
+ openBox('账本列表','<div class="content bookListContent" id="bookList"></div><div class="bookListActions"><button class="primary wide" id="createBook">＋ 新建账本</button></div>')
  el('createBook').onclick=()=>bookForm()
  for(const book of directory.books){
   const card=document.createElement('div')
   card.className='bookCard'
-  card.innerHTML=`<button class="openBook">${esc(book.name)}${book.id===key?'<small>当前</small>':''}</button>
-   <button class="renameBook">重命名</button><button class="deleteBook">删除</button>`
+  const ledger=book.id===key?state:readBook(book.id).ledger
+  card.innerHTML=`<div class="bookCardHeader"><button class="openBook">${esc(book.name)}${book.id===key?'<small>当前</small>':''}</button>
+   <button class="renameBook">重命名</button><button class="deleteBook">删除</button></div>
+   <dl class="bookTotals"><div><dt>总预算</dt><dd>${has(ledger.budget)?yuan(ledger.budget):'未设置'}</dd></div>
+   <div><dt>已选总价</dt><dd>${yuan(sum(ledger.rows.filter(row=>row.on)))}</dd></div></dl>`
   card.querySelector('.openBook').onclick=()=>bookAction(()=>useBook(book.id))
   card.querySelector('.renameBook').onclick=()=>bookForm(book)
   card.querySelector('.deleteBook').onclick=()=>bookAction(()=>deleteBook(book))

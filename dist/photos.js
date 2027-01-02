@@ -72,12 +72,11 @@ async function compressPhoto(file){
   return value
  }finally{URL.revokeObjectURL(url)}
 }
-const photoMarkup=`<section id="photos">
- <h3>商品图片 <small id="pictureCount"></small></h3>
- <div id="gallery"></div>
+const photoMarkup=`
+ <div id="gallery" role="group" aria-label="商品图片"></div>
  <input id="album" type="file" accept="image/*" multiple hidden>
  <small id="photoMessage" role="status"></small>
-</section>`
+`
 
 function previewPhotos(panel,index){
  const strip=el('photoStrip')
@@ -163,7 +162,6 @@ function attachPhotos(r){
  let busy=false
  function renderGallery(){
   panel.replaceChildren()
-  el('pictureCount').textContent=ids.length?ids.length+' 张':''
   for(const [index,id] of ids.entries()){
    const tile=document.createElement('div')
    tile.dataset.tile=index
@@ -180,14 +178,13 @@ function attachPhotos(r){
     renderGallery()
    })
    tile.firstChild.onclick=()=>{if(img.getAttribute('src'))previewPhotos(panel,index)}
-   tile.lastChild.onclick=()=>{
-    if(!window.confirm('确定删除这张图片吗？'))return
+   tile.lastChild.onclick=()=>ask('是否删除这张图片？',()=>{
     ids.splice(index,1)
     pending.delete(id)
     dirty=true
     renderGallery()
     msg.textContent='保存后生效'
-   }
+   })
    panel.append(tile)
   }
   const add=document.createElement('button')
