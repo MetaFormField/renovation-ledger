@@ -206,7 +206,7 @@ function tab(i){cat=i;[...$('nav').children].forEach((b,j)=>b.classList.toggle('
 function reset(i=0){el('filter').selectedIndex=i;el('query').value='';$('nav').scrollLeft=0;tab(0);window.scrollTo(0,0)}
 $('nav').onclick=e=>{if(e.target.dataset.cat)tab(+e.target.dataset.cat)}
 el('query').oninput=render;el('filter').onchange=render
-el('list').onclick=e=>{let d=e.target.closest('button')?.dataset;if(d?.group)return toggleGroup(e.target.closest('button'));if(d?.check){let r=state.rows[d.check];r.on=!r.on;r.editedAt=Date.now();save()}if(d?.edit)edit(+d.edit)}
+el('list').onclick=e=>{let d=e.target.closest('button')?.dataset;if(d?.group)return toggleGroup(e.target.closest('button'));if(d?.check){let r=state.rows[d.check];r.on=!r.on;save()}if(d?.edit)edit(+d.edit)}
 const stack=[]
 function showScreen(screen){
  document.activeElement?.blur()
