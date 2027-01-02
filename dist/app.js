@@ -38,10 +38,10 @@ try{
   savedText=loaded.raw
  }else storeLedger(state)
 }catch{locked=true}
-function save(){
+function save(selection){
  try{storeLedger(state)}
  catch{locked=true;alert('无法保存当前账本，请先导出备份，再检查浏览器空间或刷新页面。')}
- render()
+ render(selection)
 }
 const money=r=>{let [p,q]=r.c!==2?[r.price,r.qty]:r.mode==='展开'?[r.flat,r.fa]:r.mode==='投影'?[r.proj,r.pa]:[r.full,1];return has(p)&&has(q)?Math.round((p*q+Number(r.extra||0)+1e-9)*100)/100:null}
 const sum=rs=>Math.round(rs.reduce((s,r)=>s+(money(r)||0),0)*100)/100
@@ -174,7 +174,7 @@ function toggleGroup(button){
  el(key).hidden=collapse
 }
 
-function render(){
+function render(selection){
 let rs=state.rows,on=rs.filter(r=>r.on),miss=on.filter(r=>money(r)==null).length,total=sum(on),b=state.budget
 const hasBudget=has(b),overBudget=hasBudget&&total>b
 el('summary').innerHTML=`
@@ -196,17 +196,46 @@ rs.map((r,i)=>({r,i})).sort((a,b)=>groupId(a.r)-groupId(b.r)||(b.r.editedAt||0)-
 let k=byStage?stages[stageOf(r)]:cats[r.c];if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i);n++})
 
 el('count').textContent=n+' 项'
-el('list').innerHTML=[...groups].map(([g,ids])=>groupHeader(g,ids)+(byStage?stageStats(stages.indexOf(g),false):'')+ids.map(i=>{
+const listMarkup=[...groups].map(([g,ids])=>groupHeader(g,ids)+(byStage?stageStats(stages.indexOf(g),false):'')+ids.map(i=>{
 let r=rs[i],m=money(r),focusText=highlights(r),info=['brand','model','color','store'].filter(k=>!r['focus_'+k]).map(k=>r[k]).filter(Boolean).join(' · ')
 return '<div class=row><button class=check data-check="'+i+'" aria-label="选用'+esc(r.name)+'" aria-pressed="'+r.on+'"><span class="box '+(r.on?'checked':'')+'">'+(r.on?icon('check'):'')+'</span></button><button class=edit data-edit="'+i+'">'+(pictureKeys(r).length?'<img class="thumb" data-photo="'+pictureKeys(r)[0]+'" alt="">':'')+'<span>'+esc(r.name)+('<small>'+esc([byStage?cats[r.c]:stages[stageOf(r)],r.place].filter(Boolean).join(' · '))+'</small>')+(focusText?'<small class="important">★ '+focusText+'</small>':'')+(info?'<small>'+esc(info)+'</small>':'')+'</span>'+(m==null?'<em>'+(r.on?'待补价':'填报价')+'</em>':'<span class=price>'+yuan(m)+'</span>')+icon('next')+'</button></div>'}).join('')+'</div></section>').join('')||'<div class=empty>没有符合条件的项目<br><button class=wide onclick="reset()">显示全部</button></div>'
-thumbnails();el('status').textContent=locked?'无法保存，请及时备份':'记录保存在此浏览器，请定期备份'
+const list=el('list')
+if(selection){
+ const next=document.createElement('template')
+ next.innerHTML=listMarkup
+ const currentGroup=selection.closest('.group')
+ const groupKey=currentGroup.querySelector('[data-group]').dataset.group
+ const nextGroup=next.content.querySelector('[data-group="'+groupKey+'"]')?.closest('.group')
+ if(!nextGroup)currentGroup.remove()
+ else{
+   for(const selector of ['.groupCounts','.groupAmount','.stageStats']){
+   const current=currentGroup.querySelector(selector)
+   const updated=nextGroup.querySelector(selector)
+   if(current&&updated)current.innerHTML=updated.innerHTML
+  }
+  const updated=nextGroup.querySelector('[data-check="'+selection.dataset.check+'"]')
+  if(!updated)selection.closest('.row').remove()
+  else{
+   selection.setAttribute('aria-pressed',updated.getAttribute('aria-pressed'))
+   selection.innerHTML=updated.innerHTML
+   const price=selection.nextElementSibling.querySelector('em')
+   if(price)price.textContent=updated.nextElementSibling.querySelector('em').textContent
+  }
+ }
+ if(!list.firstElementChild)list.replaceChildren(next.content)
+}else{
+ list.innerHTML=listMarkup
+ thumbnails()
+}
+el('status').textContent=locked?'无法保存，请及时备份':'记录保存在此浏览器，请定期备份'
+
 }
 $('nav').innerHTML=cats.map((c,i)=>'<button data-cat="'+i+'">'+c+'</button>').join('')
 function tab(i){cat=i;[...$('nav').children].forEach((b,j)=>b.classList.toggle('on',j===i));render()}
 function reset(i=0){el('filter').selectedIndex=i;el('query').value='';$('nav').scrollLeft=0;tab(0);window.scrollTo(0,0)}
 $('nav').onclick=e=>{if(e.target.dataset.cat)tab(+e.target.dataset.cat)}
-el('query').oninput=render;el('filter').onchange=render
-el('list').onclick=e=>{let d=e.target.closest('button')?.dataset;if(d?.group)return toggleGroup(e.target.closest('button'));if(d?.check){let r=state.rows[d.check];r.on=!r.on;save()}if(d?.edit)edit(+d.edit)}
+el('query').oninput=()=>render();el('filter').onchange=()=>render()
+el('list').onclick=e=>{let d=e.target.closest('button')?.dataset;if(d?.group)return toggleGroup(e.target.closest('button'));if(d?.check){let r=state.rows[d.check];r.on=!r.on;save(e.target.closest('button'))}if(d?.edit)edit(+d.edit)}
 const stack=[]
 function showScreen(screen){
  document.activeElement?.blur()
