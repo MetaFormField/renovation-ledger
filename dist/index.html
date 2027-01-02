@@ -231,7 +231,9 @@ input[type=checkbox]{flex:none;width:22px;height:22px;margin:0;accent-color:var(
 .stageReport small{margin-left:auto}
 .stageStats{flex-wrap:wrap;gap:4px 12px;justify-content:flex-end;color:#315d51;background:#edf7f2;padding:12px var(--inset);font-size:14px}
 .stageStats>span{margin-left:auto;text-align:right}
-.stageReport .stageStats{width:100%;font-weight:400;border-radius:var(--control)}
+.stageReport .stageStats{background:#fff;width:100%;font-weight:400;border-radius:var(--control);flex-wrap:nowrap;align-items:flex-start;justify-content:space-between}
+.stageBudgetBalance{display:flex;flex:1;min-width:0;flex-wrap:wrap;gap:4px 12px;text-align:left}
+.stageSelected{flex:none;white-space:nowrap;text-align:right}
 .dataActions{display:grid;gap:var(--gap)}
 .dataActions button{justify-content:flex-start;padding-inline:var(--inset)}
 @media(max-width:375px){

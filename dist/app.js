@@ -76,7 +76,12 @@ function stageStats(j,showAmount=true){
  const picked=state.rows.filter(r=>r.on&&stageOf(r)===j),spent=sum(picked),limit=cap(state,j)
  const left=limit==null?null:Math.round((limit-spent)*100)/100
  const missing=picked.filter(r=>money(r)==null).length
- return '<div class="stageStats">'+(showAmount?'<span>已选 <b>'+yuan(spent)+'</b></span>':'')+'<span>预算 '+(limit==null?'未设':yuan(limit))+'</span>'+(left==null?'':'<span class="'+(left<0?'over':'')+'">'+(left<0?'超出':'剩余')+yuan(Math.abs(left))+'</span>')+(missing?'<span class="over">'+missing+' 项待补价</span>':'')+'</div>'
+ const budgetAndBalance='<span>预算 '+(limit==null?'未设':yuan(limit))+'</span>'+
+  (left==null?'':'<span class="'+(left<0?'over':'')+'">'+(left<0?'超出':'剩余')+yuan(Math.abs(left))+'</span>')+
+  (missing?'<span class="over">'+missing+' 项待补价</span>':'')
+ if(!showAmount)return '<div class="stageStats">'+budgetAndBalance+'</div>'
+ return '<div class="stageStats"><div class="stageBudgetBalance">'+budgetAndBalance+
+  '</div><span class="stageSelected">已选 <b>'+yuan(spent)+'</b></span></div>'
 }
 function stagePlan(){
  openBox('装修阶段预算','<form><div class="content"><p class="muted">每个项目只计入一个阶段。阶段预算独立设置，不会改变装修总预算。</p><div id="allocation" role="status" aria-live="polite" aria-atomic="true"></div>'+stages.slice(1).map((s,i)=>'<label class="stageInput"><span><strong>'+s+'</strong><small>已选 '+yuan(sum(state.rows.filter(r=>r.on&&stageOf(r)===i+1)))+'</small></span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="预算（元）" value="'+(cap(state,i+1)??'')+'"></label>').join('')+'</div><div class="actions"><button class="primary">保存阶段预算</button></div></form>')
